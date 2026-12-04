@@ -34,7 +34,7 @@ export default {
       return json({ ok: true, service: "mrsa-cloudflare-browser", sendingEnabled: false });
     }
 
-    const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+    const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!(await tokenMatches(env.BROWSER_SERVICE_TOKEN, supplied))) {
       return json({ error: "Unauthorized." }, 401);
     }
