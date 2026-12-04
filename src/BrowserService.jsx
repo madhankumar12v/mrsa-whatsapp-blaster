@@ -9,9 +9,13 @@ export default function BrowserServicePage({ workspace }) {
   const [qrUrl, setQrUrl] = useState("");
 
   async function request(path, method = "GET", image = false) {
-    const { data } = await supabase.auth.getSession();
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) {
+      console.error("Could not read the current Supabase session:", sessionError.message);
+      throw new Error("Your sign-in session could not be read. Please sign in again.");
+    }
     const token = data?.session?.access_token;
-    if (!token) throw new Error("Your session expired. Please sign in again.");
+    if (!token) throw new Error("Your sign-in session is missing or expired. Please sign in again.");
     const url = path + (path.includes("?") ? "&" : "?") + "workspaceId=" + encodeURIComponent(workspace?.id || "");
     const response = await fetch(url, { method, headers: { Authorization: "Bearer " + token, ...(image ? { Accept: "image/png" } : {}) } });
     if (!response.ok) {

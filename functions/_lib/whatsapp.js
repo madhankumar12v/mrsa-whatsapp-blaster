@@ -6,15 +6,52 @@ export function missingEnv(env, names) { return names.filter(name => !env[name])
 export async function authenticate(request, env) {
   const authorization = request.headers.get("Authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!token || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+
+  if (!token) throw new Error("AUTH_REQUIRED");
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    console.error("Supabase auth configuration is incomplete", {
+      hasSupabaseUrl: Boolean(env.SUPABASE_URL),
+      hasSupabaseAnonKey: Boolean(env.SUPABASE_ANON_KEY)
+    });
+    throw new Error("AUTH_CONFIG_MISSING");
+  }
+
+  let userResponse;
+  try {
+    userResponse = await fetch(env.SUPABASE_URL + "/auth/v1/user", {
+      headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: "Bearer " + token }
+    });
+  } catch (error) {
+    console.error("Supabase auth verification request failed", {
+      name: error?.name || "Error",
+      message: String(error?.message || "Network request failed").slice(0, 160)
+    });
+    throw new Error("AUTH_PROVIDER_UNAVAILABLE");
+  }
+
+  if (!userResponse.ok) {
+    // Keep the diagnostic useful without ever logging the bearer token or API key.
+    const providerError = await userResponse.json().catch(() => ({}));
+    const providerMessage = String(providerError?.message || providerError?.msg || "No provider message");
+    const providerCode = String(providerError?.code || providerError?.error || "unknown");
+    const looksLikeApiKeyProblem = /api.?key|apikey/i.test(providerMessage + " " + providerCode);
+
+    console.error("Supabase auth verification rejected the request", {
+      status: userResponse.status,
+      code: providerCode.slice(0, 80),
+      message: providerMessage.slice(0, 160)
+    });
+
+    throw new Error(looksLikeApiKeyProblem ? "AUTH_CONFIG_INVALID" : "AUTH_REQUIRED");
+  }
+
+  const user = await userResponse.json().catch(() => null);
+  if (!user?.id) {
+    console.error("Supabase auth verification returned no user ID", {
+      status: userResponse.status
+    });
     throw new Error("AUTH_REQUIRED");
   }
-  const userResponse = await fetch(env.SUPABASE_URL + "/auth/v1/user", {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: "Bearer " + token }
-  });
-  if (!userResponse.ok) throw new Error("AUTH_REQUIRED");
-  const user = await userResponse.json();
-  if (!user?.id) throw new Error("AUTH_REQUIRED");
   return { user, token };
 }
 
@@ -64,7 +101,10 @@ export async function requireWorkspaceAdmin(env, userId, workspaceId) {
 
 export function errorResponse(error) {
   const map = {
-    AUTH_REQUIRED: [401, "Please sign in again."],
+    AUTH_REQUIRED: [401, "Your sign-in session is invalid or expired. Please sign in again."],
+    AUTH_CONFIG_MISSING: [503, "Supabase authentication is not configured on the Cloudflare Pages deployment. Check the Supabase URL and publishable/anon key variables."],
+    AUTH_CONFIG_INVALID: [503, "Supabase rejected the configured authentication key. Check the Cloudflare Pages Supabase publishable/anon key variable."],
+    AUTH_PROVIDER_UNAVAILABLE: [503, "Supabase authentication could not be reached. Please retry shortly."],
     INVALID_WORKSPACE: [400, "A valid workspace is required."],
     ADMIN_REQUIRED: [403, "Only the workspace Admin can manage WhatsApp sending."],
     SUBSCRIPTION_REQUIRED: [402, "An active subscription or valid free trial is required."],
