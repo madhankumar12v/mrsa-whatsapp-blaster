@@ -16,17 +16,17 @@ From the repository root:
 
 ```powershell
 cd local-agent
-npm install
+npm.cmd install
 $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
 $env:MRSA_LOCAL_TOKEN = [Convert]::ToBase64String($bytes)
 $env:MRSA_ALLOWED_ORIGINS = "https://mrsa-whatsapp-blaster.pages.dev,http://localhost:5173"
-npm start
+npm.cmd start
 ```
 
 Keep this PowerShell window open while using the assistant. The token is held only in the current shell environment; generate a new one after restarting the shell. Do not paste it into GitHub, screenshots, or public chats.
 
-If Chrome is installed outside the standard location, set the full path before `npm start`, for example:
+If Chrome is installed outside the standard location, set the full path before `npm.cmd start`, for example:
 
 ```powershell
 $env:MRSA_CHROME_EXECUTABLE = "C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -40,7 +40,7 @@ The server binds only to `127.0.0.1` (not the LAN) and requires the `X-Mrsa-Loca
 - `POST http://127.0.0.1:43127/launch` — opens the dedicated Chrome profile at WhatsApp Web
 - `POST http://127.0.0.1:43127/close` — closes the assistant-managed browser
 
-The dashboard integration must send the token header from an explicit user-configured local setting. Never embed a shared token in the deployed frontend or commit it to source control. The exact deployed origin must be included in `MRSA_ALLOWED_ORIGINS`.
+In the MrSa dashboard, open **Local Chrome Assistant**, paste the value of `MRSA_LOCAL_TOKEN`, and choose **Save for this tab**. The dashboard keeps this user-entered token in browser `sessionStorage` for the current tab session and sends it only to `http://127.0.0.1:43127` in the `X-Mrsa-Local-Token` header. It is not stored in Supabase, Cloudflare variables, or the deployed source bundle. Never commit or share the token. The exact dashboard origin must be included in `MRSA_ALLOWED_ORIGINS`; the default includes the production Pages origin and `http://localhost:5173`.
 
 ## Security notes
 
