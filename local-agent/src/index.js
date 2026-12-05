@@ -47,6 +47,7 @@ const server = http.createServer(async (req, res) => {
       "Access-Control-Allow-Origin": origin || "null",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-Mrsa-Local-Token",
+      "Access-Control-Allow-Private-Network": "true",
       "Access-Control-Max-Age": "600",
       "Vary": "Origin"
     });
