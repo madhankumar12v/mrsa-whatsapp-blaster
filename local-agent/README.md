@@ -40,7 +40,7 @@ The server binds only to `127.0.0.1` (not the LAN) and requires the `X-Mrsa-Loca
 - `POST http://127.0.0.1:43127/launch` — opens the dedicated Chrome profile at WhatsApp Web
 - `POST http://127.0.0.1:43127/close` — closes the assistant-managed browser
 
-In the MrSa dashboard, open **Local Chrome Assistant**, paste the value of `MRSA_LOCAL_TOKEN`, and choose **Save for this tab**. The dashboard keeps this user-entered token in browser `sessionStorage` for the current tab session and sends it only to `http://127.0.0.1:43127` in the `X-Mrsa-Local-Token` header. It is not stored in Supabase, Cloudflare variables, or the deployed source bundle. Never commit or share the token. The exact dashboard origin must be included in `MRSA_ALLOWED_ORIGINS`; the default includes the production Pages origin and `http://localhost:5173`.
+In the MrSa dashboard, open **Local Chrome Assistant**, paste the value of `MRSA_LOCAL_TOKEN`, and choose **Save for this tab**. The dashboard keeps this user-entered token in browser `sessionStorage` for the current tab session and sends it only to `http://127.0.0.1:43127` in the `X-Mrsa-Local-Token` header. It is not stored in Supabase, Cloudflare variables, or the deployed source bundle. Never commit or share the token. The exact dashboard origin must be included in `MRSA_ALLOWED_ORIGINS`; the default includes the production Pages origin and `http://localhost:5173`. When using the hosted HTTPS dashboard, Chrome may ask permission for the site to access devices on your local network; allow it for the local assistant connection.
 
 ## Security notes
 
