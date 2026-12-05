@@ -1,11 +1,9 @@
 {
   "manifest_version": 3,
   "name": "MrSa Chrome Assistant",
-  "version": "0.1.0",
-  "description": "Consent-aware WhatsApp campaign preparation assistant for MrSa workspaces.",
-  "action": {
-    "default_title": "MrSa Chrome Assistant",
-    "default_popup": "popup.html"
-  },
-  "permissions": ["storage"]
+  "version": "0.2.0",
+  "description": "Secure, read-only MrSa workspace contact assistant. No WhatsApp sending.",
+  "action": { "default_title": "MrSa Chrome Assistant", "default_popup": "popup.html" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://*.supabase.co/*"]
 }
