@@ -1,0 +1,4 @@
+name,phone,consent_status,consent_scope,opted_out
+Example opted-in,+919876543210,opted_in,marketing,no
+Example pending,9876543211,pending,marketing,no
+Example opted-out,9876543212,opted_out,marketing,yes
