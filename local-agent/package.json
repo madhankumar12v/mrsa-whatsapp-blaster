@@ -1,0 +1,16 @@
+{
+  "name": "mrsa-local-chrome-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Windows Chrome launcher for the MrSa workspace. No messaging automation.",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "puppeteer": "^24.15.0"
+  }
+}
