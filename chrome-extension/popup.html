@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MrSa Chrome Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="brand-mark">M</div>
+      <div><h1>MrSa Assistant</h1><p>Consent-aware campaign preparation</p></div>
+      <span class="budget">₹0 mode</span>
+    </header>
+
+    <section class="notice" role="note">
+      <strong>Preparation only.</strong> This extension does not connect to WhatsApp Web or send messages.
+      Review consent and contact each customer through an approved workflow.
+    </section>
+
+    <section class="panel">
+      <h2>1. Import contacts</h2>
+      <p class="hint">Choose a CSV with columns such as name, phone, consent_status and consent_scope.</p>
+      <label class="file-picker">Choose CSV file<input id="csvFile" type="file" accept=".csv,text/csv"></label>
+      <p id="fileName" class="hint" aria-live="polite">No file selected</p>
+    </section>
+
+    <section class="panel">
+      <h2>2. Prepare message draft</h2>
+      <label for="messageTemplate">Message template</label>
+      <textarea id="messageTemplate" rows="4">Hello {{name}}, thank you for your interest. Please reply if you would like more details.</textarea>
+      <p class="hint">Available fields: {{name}} and {{phone}}. Drafts are generated locally in this browser popup.</p>
+    </section>
+
+    <section class="panel">
+      <h2>3. Eligibility summary</h2>
+      <div class="stats">
+        <div><strong id="totalCount">0</strong><span>Imported</span></div>
+        <div><strong id="eligibleCount">0</strong><span>Opted-in</span></div>
+        <div><strong id="excludedCount">0</strong><span>Excluded</span></div>
+      </div>
+      <p id="status" class="status" aria-live="polite">Import a CSV to begin.</p>
+    </section>
+
+    <section class="panel">
+      <h2>4. Preview eligible drafts</h2>
+      <div id="preview" class="preview empty">No eligible contacts to preview.</div>
+      <div class="actions">
+        <button id="downloadDrafts" class="primary" disabled>Download draft list</button>
+        <button id="downloadExcluded" class="secondary" disabled>Download exclusions</button>
+      </div>
+    </section>
+
+    <footer>MrSa Solutions · No automatic sending · No paid services enabled</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
