@@ -18,11 +18,11 @@ Required fields for a contact to be included in a draft:
 
 Optional fields: `name`, `opted_out`.
 
-Contacts with missing/unclear consent, pending status, opt-out status, unsupported scope, or invalid numbers are excluded.
+Contacts with missing/unclear consent, pending status, opt-out status, unsupported scope, or invalid numbers are excluded. If a normalized phone number appears more than once in the same import, every matching row is excluded rather than choosing one record.
 
 ## Safety and current limitations
 
-- This MVP processes the selected CSV locally in the extension popup.
+- This MVP processes the selected CSV locally in the extension popup. Duplicate column headings and unfinished quoted CSV fields are rejected.
 - It does not upload contact data to Supabase.
 - It does not access WhatsApp Web, send messages, automate browser clicks, or read WhatsApp sessions.
 - Draft CSV exports are not proof of sending, delivery, or read status.
