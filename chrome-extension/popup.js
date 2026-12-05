@@ -4,6 +4,7 @@ const templateInput = document.getElementById("messageTemplate");
 const totalCount = document.getElementById("totalCount");
 const eligibleCount = document.getElementById("eligibleCount");
 const excludedCount = document.getElementById("excludedCount");
+const duplicateCount = document.getElementById("duplicateCount");
 const status = document.getElementById("status");
 const preview = document.getElementById("preview");
 const downloadDrafts = document.getElementById("downloadDrafts");
@@ -12,6 +13,7 @@ const downloadExcluded = document.getElementById("downloadExcluded");
 let imported = [];
 let eligible = [];
 let excluded = [];
+let duplicates = 0;
 
 function parseCsv(text) {
   const rows = [];
@@ -27,15 +29,20 @@ function parseCsv(text) {
     else if (char === "\n") { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; }
     else if (char !== "\r") cell += char;
   }
+  if (quoted) throw new Error("CSV contains an unfinished quoted field.");
   row.push(cell.trim());
   if (row.some(Boolean)) rows.push(row);
   if (rows.length < 2) throw new Error("CSV must contain a header row and at least one contact.");
   const headers = rows.shift().map((h, i) => (i === 0 ? h.replace(/^\uFEFF/, "") : h).trim().toLowerCase());
+  if (headers.some(header => !header)) throw new Error("CSV contains an empty column heading.");
+  if (new Set(headers).size !== headers.length) throw new Error("CSV contains duplicate column headings.");
   return rows.map(values => Object.fromEntries(headers.map((header, i) => [header, (values[i] || "").trim()])));
 }
 
 function normalizePhone(value) {
-  let digits = String(value || "").replace(/\D/g, "");
+  const raw = String(value || "").trim();
+  if (!/^[+\d\s().-]+$/.test(raw)) return "";
+  let digits = raw.replace(/\D/g, "");
   if (digits.startsWith("0091")) digits = digits.slice(2);
   if (digits.startsWith("91") && digits.length === 12) digits = digits.slice(2);
   if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
@@ -66,12 +73,13 @@ function render() {
   totalCount.textContent = imported.length;
   eligibleCount.textContent = eligible.length;
   excludedCount.textContent = excluded.length;
+  duplicateCount.textContent = duplicates;
   downloadDrafts.disabled = eligible.length === 0;
   downloadExcluded.disabled = excluded.length === 0;
   preview.replaceChildren();
   if (!eligible.length) {
     preview.className = "preview empty";
-    preview.textContent = "No eligible contacts. Confirm consent_status=opted_in and consent_scope=marketing or all.";
+    preview.textContent = "No eligible contacts. Check valid numbers, explicit marketing opt-in and duplicate entries.";
     return;
   }
   preview.className = "preview";
@@ -109,17 +117,38 @@ csvFile.addEventListener("change", async event => {
   if (!file) return;
   try {
     imported = parseCsv(await file.text());
-    eligible = []; excluded = [];
-    imported.forEach(contact => {
+    eligible = []; excluded = []; duplicates = 0;
+    const grouped = new Map();
+    imported.forEach((contact, index) => {
       const result = isEligible(contact);
-      if (result.ok) eligible.push({contact, phone: result.phone});
-      else excluded.push({name: contact.name || contact.full_name || "", phone: contact.phone || contact.mobile || "", reason: result.reason});
+      if (!result.phone) {
+        excluded.push({name: contact.name || contact.full_name || "", phone: contact.phone || contact.mobile || "", reason: result.reason});
+        return;
+      }
+      if (!grouped.has(result.phone)) grouped.set(result.phone, []);
+      grouped.get(result.phone).push({contact, phone: result.phone, index, result});
     });
+    for (const entries of grouped.values()) {
+      if (entries.length > 1) {
+        duplicates += entries.length;
+        entries.forEach(({contact, phone}) => excluded.push({
+          name: contact.name || contact.full_name || "", phone,
+          reason: "Duplicate phone number in this import; all matching rows excluded"
+        }));
+        continue;
+      }
+      const entry = entries[0];
+      if (entry.result.ok) eligible.push({contact: entry.contact, phone: entry.phone});
+      else excluded.push({
+        name: entry.contact.name || entry.contact.full_name || "",
+        phone: entry.phone, reason: entry.result.reason
+      });
+    }
     fileName.textContent = file.name;
-    status.textContent = "Import checked locally. Only explicitly opted-in marketing contacts are included in drafts.";
+    status.textContent = "Checked locally. Duplicate numbers are excluded together; only explicit marketing opt-ins are included in drafts.";
     render();
   } catch (error) {
-    imported = []; eligible = []; excluded = [];
+    imported = []; eligible = []; excluded = []; duplicates = 0;
     fileName.textContent = file.name;
     status.textContent = error.message || "Unable to read this CSV.";
     render();
