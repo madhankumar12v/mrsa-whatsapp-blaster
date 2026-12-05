@@ -23,7 +23,7 @@ export default function ManualWhatsAppBlaster({ contacts = [], notify = () => {}
   const signature = useMemo(() => JSON.stringify({
     campaignName: campaignName.trim(),
     message: message.trim(),
-    eligibleIds: audienceReport.eligible.map(contact => contact.id),
+    contactFingerprint: contacts.map(contact => ({ id: contact.id, phone: contact.phone, consent: contact.consent, consentAt: contact.consentAt, source: contact.source, consentEvidence: contact.consentEvidence, consentScope: contact.consentScope })),
     exclusions: audienceReport.exclusions,
   }), [campaignName, message, audienceReport]);
   const isApproved = Boolean(approvedSignature && approvedSignature === signature);
@@ -81,9 +81,9 @@ export default function ManualWhatsAppBlaster({ contacts = [], notify = () => {}
     </div></div>
 
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
-      <label className="module-label">Campaign name<input value={campaignName} onChange={event => setCampaignName(event.target.value)} placeholder="e.g. MrSa customer update"/></label>
+      <label className="module-label">Campaign name<input value={campaignName} onChange={event => { setApprovedSignature(""); setCampaignName(event.target.value); }} placeholder="e.g. MrSa customer update"/></label>
     </div>
-    <label className="module-label" style={{ display: 'block', marginTop: 12 }}>Message<textarea rows="4" value={message} onChange={event => setMessage(event.target.value)} placeholder="Hi {{name}}, your message here…"/></label>
+    <label className="module-label" style={{ display: 'block', marginTop: 12 }}>Message<textarea rows="4" value={message} onChange={event => { setApprovedSignature(""); setMessage(event.target.value); }} placeholder="Hi {{name}}, your message here…"/></label>
     <small style={{ display: 'block', color: '#718096', marginTop: 5 }}>Personalisation: use <b>{'{{name}}'}</b> or <b>{'{name}'}</b>. Changing the campaign, message or audience invalidates the review confirmation.</small>
 
     <div className="stats" style={{ padding: '16px 0', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))' }}>
