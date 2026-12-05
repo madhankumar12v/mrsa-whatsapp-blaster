@@ -24,6 +24,8 @@ The extension calls Supabase Auth and PostgREST directly using the signed-in use
 
 ## Prerequisite
 
-The contacts table must expose `consent_scope`, and existing RLS policies must permit the authenticated member to select contacts in their own workspace. If the field is missing or workspace access is inactive, the extension reports the error and does not include contacts.
+Before using this extension, apply `supabase/migrations/202612050001_contacts_consent_metadata.sql` to the existing Supabase project. It adds the consent metadata columns used by the Contacts page and this extension without deleting or changing existing contact rows. Legacy contacts keep a NULL consent scope and remain excluded from marketing drafts until verifiable consent is recorded through MrSa.
+
+Existing Supabase RLS policies must remain enabled and permit the authenticated member to select contacts in their own workspace. If the migration has not been applied or workspace access is inactive, the extension reports the error and does not include contacts.
 
 No paid service or outbound messaging is enabled. The application's ₹0 sending lock is untouched.
