@@ -1,163 +1,26 @@
-const csvFile = document.getElementById("csvFile");
-const fileName = document.getElementById("fileName");
-const templateInput = document.getElementById("messageTemplate");
-const totalCount = document.getElementById("totalCount");
-const eligibleCount = document.getElementById("eligibleCount");
-const excludedCount = document.getElementById("excludedCount");
-const duplicateCount = document.getElementById("duplicateCount");
-const status = document.getElementById("status");
-const preview = document.getElementById("preview");
-const downloadDrafts = document.getElementById("downloadDrafts");
-const downloadExcluded = document.getElementById("downloadExcluded");
-
-let imported = [];
-let eligible = [];
-let excluded = [];
-let duplicates = 0;
-
-function parseCsv(text) {
-  const rows = [];
-  let row = [], cell = "", quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ",") { row.push(cell.trim()); cell = ""; }
-    else if (char === "\n") { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; }
-    else if (char !== "\r") cell += char;
-  }
-  if (quoted) throw new Error("CSV contains an unfinished quoted field.");
-  row.push(cell.trim());
-  if (row.some(Boolean)) rows.push(row);
-  if (rows.length < 2) throw new Error("CSV must contain a header row and at least one contact.");
-  const headers = rows.shift().map((h, i) => (i === 0 ? h.replace(/^\uFEFF/, "") : h).trim().toLowerCase());
-  if (headers.some(header => !header)) throw new Error("CSV contains an empty column heading.");
-  if (new Set(headers).size !== headers.length) throw new Error("CSV contains duplicate column headings.");
-  return rows.map(values => Object.fromEntries(headers.map((header, i) => [header, (values[i] || "").trim()])));
-}
-
-function normalizePhone(value) {
-  const raw = String(value || "").trim();
-  if (!/^[+\d\s().-]+$/.test(raw)) return "";
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("0091")) digits = digits.slice(2);
-  if (digits.startsWith("91") && digits.length === 12) digits = digits.slice(2);
-  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
-  return digits.length === 10 && /^[6-9]/.test(digits) ? "+91" + digits : "";
-}
-
-function isEligible(contact) {
-  const phone = normalizePhone(contact.phone || contact.mobile || contact.whatsapp || contact.number);
-  const consent = (contact.consent_status || contact.opt_in || contact.optin || "").toLowerCase();
-  const scope = (contact.consent_scope || contact.scope || "").toLowerCase();
-  const optedOut = (contact.opted_out || contact.opt_out || "").toLowerCase();
-  const consented = ["yes", "true", "1", "opted_in", "opt-in", "subscribed"].includes(consent);
-  const marketingScope = ["marketing", "all", "both"].includes(scope);
-  const explicitlyOptedOut = ["yes", "true", "1"].includes(optedOut) ||
-    ["opted_out", "opt-out", "unsubscribed", "pending"].includes(consent);
-  return { ok: Boolean(phone && consented && marketingScope && !explicitlyOptedOut), phone,
-    reason: !phone ? "Invalid Indian mobile number" : explicitlyOptedOut ? "Opted out or pending" :
-      !consented ? "Marketing opt-in not confirmed" : !marketingScope ? "No marketing consent scope" : "" };
-}
-
-function makeDraft(contact, phone) {
-  const name = contact.name || contact.full_name || "there";
-  return templateInput.value.replace(/\{\{\s*name\s*\}\}/gi, name)
-    .replace(/\{\{\s*phone\s*\}\}/gi, phone);
-}
-
-function render() {
-  totalCount.textContent = imported.length;
-  eligibleCount.textContent = eligible.length;
-  excludedCount.textContent = excluded.length;
-  duplicateCount.textContent = duplicates;
-  downloadDrafts.disabled = eligible.length === 0;
-  downloadExcluded.disabled = excluded.length === 0;
-  preview.replaceChildren();
-  if (!eligible.length) {
-    preview.className = "preview empty";
-    preview.textContent = "No eligible contacts. Check valid numbers, explicit marketing opt-in and duplicate entries.";
-    return;
-  }
-  preview.className = "preview";
-  eligible.slice(0, 8).forEach(({contact, phone}) => {
-    const item = document.createElement("div");
-    item.className = "preview-item";
-    const title = document.createElement("strong");
-    title.textContent = (contact.name || contact.full_name || "Customer") + " · " + phone;
-    const body = document.createElement("p");
-    body.textContent = makeDraft(contact, phone);
-    item.append(title, body);
-    preview.append(item);
-  });
-  if (eligible.length > 8) {
-    const more = document.createElement("p");
-    more.className = "hint";
-    more.textContent = "And " + (eligible.length - 8) + " more eligible drafts.";
-    preview.append(more);
-  }
-}
-
-function downloadCsv(filename, rows) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]);
-  const quote = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-  const content = [headers.map(quote).join(","), ...rows.map(row => headers.map(h => quote(row[h])).join(","))].join("\r\n");
-  const url = URL.createObjectURL(new Blob([content], {type: "text/csv;charset=utf-8"}));
-  const link = document.createElement("a");
-  link.href = url; link.download = filename; link.click();
-  URL.revokeObjectURL(url);
-}
-
-csvFile.addEventListener("change", async event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    imported = parseCsv(await file.text());
-    eligible = []; excluded = []; duplicates = 0;
-    const grouped = new Map();
-    imported.forEach((contact, index) => {
-      const result = isEligible(contact);
-      if (!result.phone) {
-        excluded.push({name: contact.name || contact.full_name || "", phone: contact.phone || contact.mobile || "", reason: result.reason});
-        return;
-      }
-      if (!grouped.has(result.phone)) grouped.set(result.phone, []);
-      grouped.get(result.phone).push({contact, phone: result.phone, index, result});
-    });
-    for (const entries of grouped.values()) {
-      if (entries.length > 1) {
-        duplicates += entries.length;
-        entries.forEach(({contact, phone}) => excluded.push({
-          name: contact.name || contact.full_name || "", phone,
-          reason: "Duplicate phone number in this import; all matching rows excluded"
-        }));
-        continue;
-      }
-      const entry = entries[0];
-      if (entry.result.ok) eligible.push({contact: entry.contact, phone: entry.phone});
-      else excluded.push({
-        name: entry.contact.name || entry.contact.full_name || "",
-        phone: entry.phone, reason: entry.result.reason
-      });
-    }
-    fileName.textContent = file.name;
-    status.textContent = "Checked locally. Duplicate numbers are excluded together; only explicit marketing opt-ins are included in drafts.";
-    render();
-  } catch (error) {
-    imported = []; eligible = []; excluded = []; duplicates = 0;
-    fileName.textContent = file.name;
-    status.textContent = error.message || "Unable to read this CSV.";
-    render();
-  }
-});
-
-templateInput.addEventListener("input", render);
-downloadDrafts.addEventListener("click", () => downloadCsv("mrsa-message-drafts.csv",
-  eligible.map(({contact, phone}) => ({name: contact.name || contact.full_name || "", phone, message: makeDraft(contact, phone), status: "draft_only"}))));
-downloadExcluded.addEventListener("click", () => downloadCsv("mrsa-excluded-contacts.csv", excluded));
-
-render();
+const $=id=>document.getElementById(id);
+const state={session:null,workspaces:[],contacts:[],eligible:[],excluded:[],duplicates:0,config:null};
+const status=(id,msg)=>$(id).textContent=msg;
+async function storageGet(area,key){return new Promise(resolve=>chrome.storage[area].get(key,v=>resolve(v[key])));}
+async function storageSet(area,obj){return new Promise(resolve=>chrome.storage[area].set(obj,resolve));}
+async function storageRemove(area,key){return new Promise(resolve=>chrome.storage[area].remove(key,resolve));}
+function normalizeUrl(v){return String(v||"").trim().replace(/\/$/,"");}
+async function api(path,{method="GET",body,token}={}){const headers={"apikey":state.config.key,"Content-Type":"application/json"};if(token)headers.Authorization="Bearer "+token;const response=await fetch(state.config.url+path,{method,headers,body:body?JSON.stringify(body):undefined});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||("Supabase request failed ("+response.status+")"));return data;}
+async function persistSession(session){state.session=session;await storageSet("session",{mrsaSession:session});}
+async function currentUser(){return api("/auth/v1/user",{token:state.session.access_token});}
+async function refreshSession(){const s=state.session;if(!s?.refresh_token)throw new Error("Please sign in again.");const next=await api("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:s.refresh_token}});await persistSession(next);return next;}
+async function authorized(path){try{return await api(path,{token:state.session.access_token});}catch(e){if(/401|invalid.*token|jwt/i.test(e.message)){await refreshSession();return api(path,{token:state.session.access_token});}throw e;}}
+function normalizePhone(v){const raw=String(v||"").trim();if(!/^[+\d\s().-]+$/.test(raw))return "";let d=raw.replace(/\D/g,"");if(d.startsWith("0091"))d=d.slice(2);if(d.startsWith("91")&&d.length===12)d=d.slice(2);if(d.length===11&&d.startsWith("0"))d=d.slice(1);return d.length===10&&/^[6-9]/.test(d)?"+91"+d:"";}
+function eligibility(c){const phone=normalizePhone(c.phone),consent=String(c.consent_status||"").toLowerCase(),scope=String(c.consent_scope||"").toLowerCase();const ok=consent==="opted_in"&&["marketing","all","both"].includes(scope);return{phone,ok:!!(phone&&ok),reason:!phone?"Invalid Indian mobile number":consent!=="opted_in"?"Not explicitly opted in":!scope?"Marketing consent scope not recorded":"No marketing consent scope"};}
+function draft(c){return "Hello "+(c.full_name||"there")+", thank you for your interest. Please reply if you would like more details.";}
+function render(){$("totalCount").textContent=state.contacts.length;$("eligibleCount").textContent=state.eligible.length;$("excludedCount").textContent=state.excluded.length;$("duplicateCount").textContent=state.duplicates;$("downloadDrafts").disabled=!state.eligible.length;$("downloadExcluded").disabled=!state.excluded.length;const p=$("preview");p.replaceChildren();if(!state.eligible.length){p.className="preview empty";p.textContent="No eligible contacts. Only explicit marketing opt-ins with recorded marketing scope are included.";return;}p.className="preview";state.eligible.slice(0,10).forEach(({contact,phone})=>{const item=document.createElement("div"),title=document.createElement("strong"),body=document.createElement("p");item.className="preview-item";title.textContent=(contact.full_name||"Customer")+" · "+phone;body.textContent=draft(contact);item.append(title,body);p.append(item);});if(state.eligible.length>10){const more=document.createElement("p");more.className="hint";more.textContent="And "+(state.eligible.length-10)+" more eligible contacts.";p.append(more);}}
+function csvDownload(name,rows){if(!rows.length)return;const keys=Object.keys(rows[0]),q=v=>'"'+String(v??"").replace(/"/g,'""')+'"',csv=[keys.map(q).join(","),...rows.map(r=>keys.map(k=>q(r[k])).join(","))].join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function loadWorkspaces(){const uid=(await currentUser()).id,memberships=await authorized("/rest/v1/workspace_memberships?select=workspace_id,role&user_id=eq."+encodeURIComponent(uid));if(!Array.isArray(memberships)||!memberships.length)throw new Error("No workspace memberships found for this account.");const ids=memberships.map(x=>x.workspace_id),ws=await authorized("/rest/v1/workspaces?select=id,name&id=in.("+ids.join(",")+")");state.workspaces=ws.map(w=>({...w,role:memberships.find(m=>m.workspace_id===w.id)?.role||"user"}));const select=$("workspaceSelect");select.replaceChildren();state.workspaces.forEach(w=>{const o=document.createElement("option");o.value=w.id;o.textContent=w.name+" ("+w.role+")";select.append(o);});select.disabled=false;$("loadContacts").disabled=false;}
+$("saveConfig").addEventListener("click",async()=>{const url=normalizeUrl($("projectUrl").value),key=$("publishableKey").value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key){status("authStatus","Enter a valid Supabase project URL and publishable/anon key.");return;}state.config={url,key};await storageSet("local",{mrsaConfig:state.config});status("authStatus","Connection settings saved. Never use a service-role key here.");});
+$("clearConfig").addEventListener("click",async()=>{state.config=null;await storageRemove("local","mrsaConfig");$("projectUrl").value="";$("publishableKey").value="";status("authStatus","Saved connection settings cleared.");});
+$("signIn").addEventListener("click",async()=>{try{if(!state.config)throw new Error("Save the Supabase connection first.");status("authStatus","Signing in…");const s=await api("/auth/v1/token?grant_type=password",{method:"POST",body:{email:$("email").value.trim(),password:$("password").value}});await persistSession(s);$("password").value="";const user=await currentUser();status("authStatus","Signed in as "+user.email+". Loading memberships…");await loadWorkspaces();$("signOut").disabled=false;status("authStatus","Authenticated. Supabase RLS enforces workspace access.");}catch(e){status("authStatus",e.message);}});
+$("signOut").addEventListener("click",async()=>{try{if(state.session)await api("/auth/v1/logout",{method:"POST",token:state.session.access_token});}catch{}state.session=null;state.workspaces=[];state.contacts=[];state.eligible=[];state.excluded=[];await storageRemove("session","mrsaSession");$("workspaceSelect").disabled=true;$("loadContacts").disabled=true;$("signOut").disabled=true;status("authStatus","Signed out. Session cleared.");render();});
+$("loadContacts").addEventListener("click",async()=>{try{const id=$("workspaceSelect").value;if(!id)throw new Error("Select a workspace.");status("dataStatus","Loading contacts using your authenticated session…");const rows=await authorized("/rest/v1/contacts?select=id,full_name,phone,consent_status,consent_scope&workspace_id=eq."+encodeURIComponent(id)+"&order=created_at.desc&limit=500");state.contacts=rows;const groups=new Map();state.eligible=[];state.excluded=[];state.duplicates=0;rows.forEach(c=>{const e=eligibility(c);if(!e.phone){state.excluded.push({name:c.full_name,phone:c.phone,reason:e.reason});return;}if(!groups.has(e.phone))groups.set(e.phone,[]);groups.get(e.phone).push({contact:c,phone:e.phone,eligibility:e});});for(const entries of groups.values()){if(entries.length>1){state.duplicates+=entries.length;entries.forEach(x=>state.excluded.push({name:x.contact.full_name,phone:x.phone,reason:"Duplicate number; all matching rows excluded"}));}else if(entries[0].eligibility.ok)state.eligible.push(entries[0]);else state.excluded.push({name:entries[0].contact.full_name,phone:entries[0].phone,reason:entries[0].eligibility.reason});}status("dataStatus","Loaded "+rows.length+" contacts. Read-only; Supabase RLS authorized this workspace query.");render();}catch(e){status("dataStatus",e.message+" If consent_scope is absent or RLS denies access, the integration fails closed.");}});
+$("downloadDrafts").addEventListener("click",()=>csvDownload("mrsa-workspace-drafts.csv",state.eligible.map(x=>({name:x.contact.full_name,phone:x.phone,message:draft(x.contact),status:"draft_only"}))));
+$("downloadExcluded").addEventListener("click",()=>csvDownload("mrsa-workspace-excluded.csv",state.excluded));
+(async()=>{state.config=await storageGet("local","mrsaConfig");if(state.config){$("projectUrl").value=state.config.url;$("publishableKey").value=state.config.key;}state.session=await storageGet("session","mrsaSession");if(state.session&&state.config){try{const user=await currentUser();$("signOut").disabled=false;status("authStatus","Restored session for "+user.email+".");await loadWorkspaces();}catch{state.session=null;await storageRemove("session","mrsaSession");status("authStatus","Session expired. Please sign in again.");}}})();
